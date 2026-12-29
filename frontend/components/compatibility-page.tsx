@@ -265,13 +265,14 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function HardwareTile({ icon, label, value, detail }: { icon: React.ReactNode; label: string; value: string; detail: string }) {
-  return <div className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div><div style={{ margin: "12px 0 5px", color: "var(--ink)", font: "700 13px Manrope,sans-serif", overflowWrap: "anywhere" }}>{value}</div><div className="metric-caption">{detail}</div></div>;
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div><div style={{ margin: "12px 0 5px", color: "var(--ink)", font: "700 13px 'Inter Variable',Inter,sans-serif", overflowWrap: "anywhere" }}>{value}</div><div className="metric-caption">{detail}</div></div>;
 }
 
 function InputField({ label, value, type = "text", min, max, step, onChange }: {
   label: string; value: string | number; type?: string; min?: number; max?: number; step?: number; onChange: (value: string) => void;
 }) {
-  return <div className="field"><label>{label}</label><input className="input" type={type} min={min} max={max} step={step} value={value} onChange={(event) => onChange(event.target.value)} /></div>;
+  const id = `hardware-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return <div className="field"><label htmlFor={id}>{label}</label><input id={id} className="input" type={type} min={min} max={max} step={step} value={value} onChange={(event) => onChange(event.target.value)} /></div>;
 }
 
 function SlidersIcon() {

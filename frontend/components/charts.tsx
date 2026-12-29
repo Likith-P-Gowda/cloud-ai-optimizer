@@ -4,6 +4,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -73,6 +74,7 @@ export function TrendChart({
           {showYAxis && (
             <YAxis domain={percent ? [0, 100] : ["auto", "auto"]} tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 9 }} tickFormatter={(value: number) => unit === "$" ? `$${value}` : `${value}${unit}`} />
           )}
+          {series.length > 1 && <Legend align="right" verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: 9, color: "var(--ink-soft)" }} />}
           <Tooltip content={<ChartTooltip unit={unit} />} />
           {series.map((item) => item.area ? (
             <Area key={item.key} type="monotone" dataKey={item.key} name={item.label} stroke={item.color} strokeWidth={2} fill={`url(#fill-${item.key})`} activeDot={{ r: 4, strokeWidth: 0 }} connectNulls animationDuration={450} />

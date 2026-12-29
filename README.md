@@ -251,3 +251,102 @@ throughput guarantees.
 **Will Ollama download a recommended model?**  
 No. It lists locally installed models and shows a pull command for the user to run
 only if desired.
+
+## Premium Next.js experience
+
+The original Streamlit application in `app.py` remains available as a fallback. The
+primary redesigned product is a separate Next.js frontend backed by the same Python
+services, saved Random Forest, generated dataset, hardware detector, and compatibility
+engine. It does not replace or retrain those artifacts.
+
+### Architecture
+
+```text
+frontend/                      Next.js 16 · React · TypeScript · Recharts · Three.js
+  app/                          Responsive light/dark product interface
+  components/                   Overview, monitoring, predictions, insights, optimizer,
+                                model compatibility, costs, and model evaluation
+  lib/                          Typed API and application data contracts
+api/main.py                     FastAPI REST layer on loopback
+services/                       Existing Python hardware, ML, cost, and model-fit logic
+models/saved_model.joblib       Existing persisted Random Forest (unchanged)
+data/cloud_utilization.csv      Existing 6,000-row generated workload dataset
+```
+
+The frontend calls the Python API through the Next.js `/api` rewrite. The API binds
+to `127.0.0.1:8000`; Next.js binds to `127.0.0.1:3000`. The development script starts
+both local processes. The React client never recreates model inference in JavaScript.
+
+### Run the redesigned application on Windows
+
+Use Python 3.10 or later, Node.js 20.9 or later, and npm. From the repository root:
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+Set-Location frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:3000`. The optional API reference is at
+`http://127.0.0.1:8000/docs`. Press **Ctrl+C** in the terminal to stop both local
+services. Both servers are bound to loopback; the app is not exposed to the LAN.
+Copy `frontend/.env.example` to `frontend/.env.local` only if you need to change
+`API_ORIGIN`.
+
+The tracked model and dataset are already present. Do not retrain for a normal run.
+If you intentionally need to regenerate missing artifacts, run
+`python -m models.train_model` from the repository root.
+
+### Redesigned product sections
+
+- **Overview:** live CPU, RAM, NVIDIA GPU/VRAM, disk, and network cards; a lazy-loaded
+  3D infrastructure hero (with a WebGL fallback); historical local samples; and a
+  separately labeled synthetic model forecast.
+- **Live Monitoring:** three-second local telemetry sampling, in-memory time series,
+  CPU/RAM/GPU/VRAM/network charts, and an explicit no-cloud-connection message.
+  Optional CloudWatch CPU metrics are queried only after form submission and use the
+  local AWS credential chain; credentials are not entered into the app.
+- **AI Predictions:** a validated form calls the existing Python Random Forest with
+  the six user-supplied workload values.
+- **AI Insights:** transparent threshold-based observations with severity, evidence,
+  action, and `REAL`, `SIMULATED`, or estimate source labels. No LLM is integrated.
+- **Configuration Optimizer:** editable workload assumptions, capacity comparison,
+  and reasoned recommendations; guidance is simulated and never applied.
+- **AI Model Compatibility:** real hardware auto-detection or a manual hardware
+  profile, model search and filters, context-aware conservative memory estimates,
+  comparison, source links, copyable Ollama commands, and optional localhost model
+  inventory. No model is downloaded or started automatically.
+- **Cost Intelligence:** illustrative cost and efficiency comparisons generated from
+  the dataset and fixed demo rates; not billing data.
+- **Model Performance:** held-out MAE/RMSE/R² and actual-versus-predicted values from
+  the generated evaluation split.
+- **About:** architecture, source-labeling rules, and limitations.
+
+The theme control switches between designed light and dark palettes. Charts use
+actual local samples or labeled generated dataset rows; cost samples are ordinal
+workload rows, not dates. The abstract 3D hero is decorative, lazy-loaded, subtle in
+motion, and has a non-WebGL fallback.
+
+### Validate the full project
+
+From the repository root:
+
+```powershell
+python -m unittest discover -s tests -v
+python -m compileall -q api app.py config.py components data models services tests
+Set-Location frontend
+npm run typecheck
+npm run build
+npm audit
+```
+
+To keep using the original Streamlit interface, install the same Python requirements,
+return to the repository root, and run:
+
+```powershell
+python -m streamlit run app.py --server.address 127.0.0.1
+```

@@ -92,6 +92,22 @@ class CloudPulseApiTests(unittest.TestCase):
         self.assertTrue(all("qwen" in item["name"].lower() for item in result["models"]))
         self.assertEqual(result["hardware"]["source"], "MANUAL user-provided hardware profile")
 
+    def test_configuration_recommendation_scales_from_user_scenario(self):
+        response = self.client.post(
+            "/api/configuration",
+            json={
+                "predicted_cpu": 92,
+                "ram": 88,
+                "incoming_requests": 6500,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["suggested"]["vcpu"], 6)
+        self.assertEqual(result["suggested"]["ram_gb"], 24)
+        self.assertEqual(result["suggested"]["replicas"], 3)
+        self.assertEqual(result["source"], "Rule-based simulated capacity guidance")
+
     def test_simulated_costs_are_dataset_derived_and_cloudwatch_requires_valid_input(self):
         costs = self.client.get("/api/costs")
         invalid_cloudwatch = self.client.post(

@@ -94,10 +94,7 @@ class CloudWatchQuery(BaseModel):
 
 
 def _hardware_sample() -> Dict[str, Any]:
-    try:
-        hardware = detect_hardware()
-    except (RuntimeError, OSError) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+    hardware = _detect_hardware()
     sample = {
         **hardware,
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -109,19 +106,30 @@ def _hardware_sample() -> Dict[str, Any]:
     return sample
 
 
+def _detect_hardware() -> Dict[str, Any]:
+    try:
+        return detect_hardware()
+    except (RuntimeError, OSError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
 def _hardware_history() -> List[Dict[str, Any]]:
     with _history_lock:
         return list(_history)
 
 
 def _synthetic_snapshot() -> Dict[str, Any]:
+    history = _load_dataset(6000)
+    seed = int(time.time() // 6)
+    snapshot = get_snapshot(history, seed)
+    return {"source": "SIMULATED generated workload dataset", **snapshot}
+
+
+def _load_dataset(limit: int) -> pd.DataFrame:
     try:
-        history = load_history(DATASET_PATH, limit=6000)
-        seed = int(time.time() // 6)
-        snapshot = get_snapshot(history, seed)
+        return load_history(DATASET_PATH, limit=limit)
     except (FileNotFoundError, ValueError, OSError) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
-    return {"source": "SIMULATED generated workload dataset", **snapshot}
 
 
 def _predict(snapshot: Dict[str, Any]) -> float:
@@ -175,12 +183,12 @@ def health() -> Dict[str, str]:
 
 @app.get("/api/hardware")
 def hardware() -> Dict[str, Any]:
-    return detect_hardware()
+    return _detect_hardware()
 
 
 @app.get("/api/overview")
 def overview() -> Dict[str, Any]:
-    host = detect_hardware()
+    host = _detect_hardware()
     snapshot = _synthetic_snapshot()
     predicted = _predict(snapshot)
     configuration = _configuration(
@@ -196,7 +204,7 @@ def overview() -> Dict[str, Any]:
         },
         "configuration": configuration,
         "costs": _costs(snapshot, configuration),
-        "model_dataset_rows": len(load_history(DATASET_PATH, limit=6000)),
+        "model_dataset_rows": len(_load_dataset(6000)),
     }
 
 
@@ -242,13 +250,13 @@ def create_prediction(inputs: PredictionInput) -> Dict[str, Any]:
 
 @app.get("/api/predictions/history")
 def prediction_history() -> Dict[str, Any]:
-    data = load_history(DATASET_PATH, limit=48)
+    data = _load_dataset(48)
     try:
         predictions = predict_many(data)
     except (FileNotFoundError, ValueError, OSError) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     rows = []
-    start = max(0, len(load_history(DATASET_PATH, limit=6000)) - len(data))
+    start = max(0, len(_load_dataset(6000)) - len(data))
     for index, (_, row) in enumerate(data.iterrows()):
         rows.append(
             {
@@ -305,7 +313,7 @@ def configuration(inputs: ConfigurationInput) -> Dict[str, Any]:
 
 @app.get("/api/costs")
 def cost_analytics() -> Dict[str, Any]:
-    data = load_history(DATASET_PATH, limit=36)
+    data = _load_dataset(36)
     try:
         predictions = predict_many(data)
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -432,6 +440,8 @@ def insights() -> Dict[str, Any]:
 @app.post("/api/models/recommend")
 def model_recommendations(query: ModelQuery) -> Dict[str, Any]:
     hardware_info = query.hardware.model_dump()
+    if hardware_info["cpu_threads"] < hardware_info["cpu_cores"]:
+        raise HTTPException(status_code=422, detail="Logical CPU threads cannot be fewer than physical cores.")
     if hardware_info["available_ram_gb"] > hardware_info["total_ram_gb"]:
         raise HTTPException(status_code=422, detail="Available RAM cannot exceed total RAM.")
     if hardware_info["available_storage_gb"] > hardware_info["total_storage_gb"]:

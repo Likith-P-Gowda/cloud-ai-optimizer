@@ -6,7 +6,7 @@ import {
   Cpu, Database, Gauge, Info, LayoutDashboard, Lightbulb, Menu, Moon, Network,
   Orbit, Server, Settings2, Shield, Sun, WandSparkles, type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import AboutPage from "@/components/about-page";
 import CompatibilityPage from "@/components/compatibility-page";
 import CostPage from "@/components/cost-page";
@@ -50,6 +50,63 @@ const NAV: { label: PageName; icon: LucideIcon; group: "Observe" | "Optimize" | 
   { label: "Model Performance", icon: Gauge, group: "Explore" },
   { label: "About", icon: Info, group: "Explore" },
 ];
+
+type PageViewProps = {
+  page: PageName;
+  overview: Overview | null;
+  monitoring: Monitoring | null;
+  performance: Performance | null;
+  costs: Costs | null;
+  insights: Insight[];
+  navigate: (page: string) => void;
+  refreshMonitoring: () => void;
+  refreshInsights: () => void;
+  detectHardware: () => Promise<Hardware>;
+};
+
+const PageView = memo(function PageView(props: PageViewProps) {
+  const {
+    page, overview, monitoring, performance, costs, insights,
+    navigate, refreshMonitoring, refreshInsights, detectHardware,
+  } = props;
+  if (page === "Overview") return <OverviewPage overview={overview} monitoring={monitoring} performance={performance?.history ?? []} insights={insights} navigate={navigate} />;
+  if (page === "Live Monitoring") return <MonitoringPage monitoring={monitoring} refresh={refreshMonitoring} />;
+  if (page === "AI Predictions") return <PredictionsPage workload={overview?.workload ?? null} />;
+  if (page === "AI Insights") return <InsightsPage insights={insights} refresh={refreshInsights} />;
+  if (page === "Configuration Optimizer") return <OptimizerPage overview={overview} />;
+  if (page === "AI Model Compatibility") return <CompatibilityPage hardware={overview?.hardware ?? null} detectHardware={detectHardware} />;
+  if (page === "Cost Intelligence") return <CostPage costs={costs} />;
+  if (page === "Model Performance") return <PerformancePage performance={performance} />;
+  return <AboutPage />;
+}, (previous, next) => {
+  if (previous.page !== next.page) return false;
+  if (previous.navigate !== next.navigate) return false;
+  switch (next.page) {
+    case "Overview":
+      return previous.overview === next.overview
+        && previous.monitoring === next.monitoring
+        && previous.performance === next.performance
+        && previous.insights === next.insights;
+    case "Live Monitoring":
+      return previous.monitoring === next.monitoring
+        && previous.refreshMonitoring === next.refreshMonitoring;
+    case "AI Predictions":
+    case "Configuration Optimizer":
+      return previous.overview === next.overview;
+    case "AI Insights":
+      return previous.insights === next.insights
+        && previous.refreshInsights === next.refreshInsights;
+    case "AI Model Compatibility":
+      return previous.overview?.hardware === next.overview?.hardware
+        && previous.detectHardware === next.detectHardware;
+    case "Cost Intelligence":
+      return previous.costs === next.costs;
+    case "Model Performance":
+      return previous.performance === next.performance;
+    case "About":
+      return true;
+  }
+});
 
 export default function Dashboard() {
   const [page, setPage] = useState<PageName>("Overview");
@@ -101,11 +158,9 @@ export default function Dashboard() {
       setLastSample(result.sample.timestamp);
       setApiOnline(true);
       setApiError("");
-      return result;
     } catch (reason) {
       setApiOnline(false);
       setApiError(reason instanceof Error ? reason.message : "Hardware sampling failed.");
-      throw reason;
     }
   }, []);
 
@@ -134,25 +189,36 @@ export default function Dashboard() {
     return () => { active = false; if (timeout) window.clearTimeout(timeout); };
   }, []);
 
+  const refreshInsights = useCallback(async () => {
+    try {
+      const response = await api<{ insights: Insight[] }>("/insights");
+      setInsights(response.insights);
+    } catch (reason) {
+      setApiError(reason instanceof Error ? reason.message : "Could not refresh insights.");
+    }
+  }, []);
+
   useEffect(() => {
-    if (page !== "AI Insights") return;
     let active = true;
-    const load = async () => {
+    let timeout: number | undefined;
+    const poll = async () => {
       try {
         const response = await api<{ insights: Insight[] }>("/insights");
         if (active) setInsights(response.insights);
       } catch (reason) {
         if (active) setApiError(reason instanceof Error ? reason.message : "Could not refresh insights.");
+      } finally {
+        if (active) timeout = window.setTimeout(poll, 15_000);
       }
     };
-    void load();
-    return () => { active = false; };
-  }, [page]);
+    timeout = window.setTimeout(poll, 15_000);
+    return () => { active = false; if (timeout) window.clearTimeout(timeout); };
+  }, []);
 
-  function choosePage(target: string) {
+  const choosePage = useCallback((target: string) => {
     setPage(target as PageName);
     setMobileOpen(false);
-  }
+  }, []);
 
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
@@ -160,23 +226,13 @@ export default function Dashboard() {
     try { window.localStorage.setItem("cloudpulse-theme", next); } catch { /* Theme persistence is optional. */ }
   }
 
-  async function detectHardware(): Promise<Hardware> {
+  const detectHardware = useCallback(async (): Promise<Hardware> => {
     const result = await api<Hardware>("/hardware");
     setOverview((current) => current ? { ...current, hardware: result } : current);
     return result;
-  }
-
-  const pageContent = useMemo(() => {
-    if (page === "Overview") return <OverviewPage overview={overview} monitoring={monitoring} performance={performance?.history ?? []} insights={insights} navigate={choosePage} />;
-    if (page === "Live Monitoring") return <MonitoringPage monitoring={monitoring} refresh={() => { void sampleHardware(); }} />;
-    if (page === "AI Predictions") return <PredictionsPage workload={overview?.workload ?? null} />;
-    if (page === "AI Insights") return <InsightsPage insights={insights} refresh={() => { void api<{ insights: Insight[] }>("/insights").then((value) => setInsights(value.insights)).catch((reason) => setApiError(reason instanceof Error ? reason.message : "Could not refresh insights.")); }} />;
-    if (page === "Configuration Optimizer") return <OptimizerPage overview={overview} />;
-    if (page === "AI Model Compatibility") return <CompatibilityPage hardware={overview?.hardware ?? null} detectHardware={detectHardware} />;
-    if (page === "Cost Intelligence") return <CostPage costs={costs} />;
-    if (page === "Model Performance") return <PerformancePage performance={performance} />;
-    return <AboutPage />;
-  }, [page, overview, monitoring, performance, insights, costs, sampleHardware]);
+  }, []);
+  const refreshMonitoring = useCallback(() => { void sampleHardware(); }, [sampleHardware]);
+  const refreshInsightsClick = useCallback(() => { void refreshInsights(); }, [refreshInsights]);
 
   return (
     <div className={`app-shell theme-${theme}`}>
@@ -221,7 +277,18 @@ export default function Dashboard() {
           {!overview && !apiError && <LoadingPanel />}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={page} className="page-enter" initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18, ease: "easeOut" }}>
-              {pageContent}
+              <PageView
+                page={page}
+                overview={overview}
+                monitoring={monitoring}
+                performance={performance}
+                costs={costs}
+                insights={insights}
+                navigate={choosePage}
+                refreshMonitoring={refreshMonitoring}
+                refreshInsights={refreshInsightsClick}
+                detectHardware={detectHardware}
+              />
             </motion.div>
           </AnimatePresence>
           <div className="footer-note" style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid var(--line)", paddingTop: 16 }}>

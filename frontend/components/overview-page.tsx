@@ -65,7 +65,7 @@ export default function OverviewPage({
         eyebrow="Workspace / overview"
         title="Infrastructure, in context."
         description="Live host readings are real local telemetry. Forecasts and resource-planning examples are derived from the generated workload dataset."
-        action={<SourcePill tone={healthHigh ? "amber" : "green"}><span className="health-dot" /> {health} · local host</SourcePill>}
+        action={<SourcePill tone={healthHigh ? "rose" : healthWatch ? "amber" : "green"}><span className="health-dot" style={{ background: healthHigh ? "var(--rose)" : healthWatch ? "var(--amber)" : "var(--mint)", boxShadow: "none" }} /> {health} · local host</SourcePill>}
       />
 
       <div className="grid grid-4">

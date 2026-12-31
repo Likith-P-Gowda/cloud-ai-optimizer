@@ -12,9 +12,20 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new Error("The CloudPulse API could not be reached. Start the app with npm run dev.");
   }
-  const payload = await response.json().catch(() => ({}));
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    if (response.ok) {
+      throw new Error("The CloudPulse API returned an invalid JSON response.");
+    }
+    payload = undefined;
+  }
   if (!response.ok) {
-    const detail = payload?.detail;
+    const detail =
+      typeof payload === "object" && payload !== null && "detail" in payload
+        ? payload.detail
+        : undefined;
     throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status}).`);
   }
   return payload as T;

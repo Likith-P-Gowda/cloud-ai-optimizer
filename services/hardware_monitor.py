@@ -117,7 +117,7 @@ def _network_rates(
         return {"network_upload_mbps": None, "network_download_mbps": None}
     elapsed = now - previous[0]
     if elapsed <= 0 or bytes_sent < previous[1] or bytes_received < previous[2]:
-        return {"network_upload_mbps": 0.0, "network_download_mbps": 0.0}
+        return {"network_upload_mbps": None, "network_download_mbps": None}
     return {
         "network_upload_mbps": round((bytes_sent - previous[1]) * 8 / elapsed / 1_000_000, 3),
         "network_download_mbps": round(

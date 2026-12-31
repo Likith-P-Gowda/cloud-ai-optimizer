@@ -48,12 +48,21 @@ class HardwareMonitoringTests(unittest.TestCase):
         previous_sample = hardware_monitor._network_sample
         hardware_monitor._network_sample = None
         try:
-            with patch("services.hardware_monitor.time.monotonic", side_effect=[100.0, 102.0]):
+            with patch(
+                "services.hardware_monitor.time.monotonic",
+                side_effect=[100.0, 102.0, 104.0, 106.0],
+            ):
                 initial = _network_rates(1_000_000, 2_000_000)
                 measured = _network_rates(3_000_000, 4_000_000)
+                reset = _network_rates(1, 1)
+                resampled = _network_rates(1, 1)
             self.assertIsNone(initial["network_upload_mbps"])
             self.assertEqual(measured["network_upload_mbps"], 8.0)
             self.assertEqual(measured["network_download_mbps"], 8.0)
+            self.assertIsNone(reset["network_upload_mbps"])
+            self.assertIsNone(reset["network_download_mbps"])
+            self.assertEqual(resampled["network_upload_mbps"], 0.0)
+            self.assertEqual(resampled["network_download_mbps"], 0.0)
         finally:
             hardware_monitor._network_sample = previous_sample
 
